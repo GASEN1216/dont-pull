@@ -624,7 +624,7 @@ const compose = () => { // 取景：屏幕怎么摆，树、字、星都跟着
 
 /* ───────── 声音：八音盒 ───────── */
 const au = { x: null, on: true };
-const wake = () => {
+const tuneUp = () => { // 先备好，免得第一下碰到线头时卡一下
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
   if (!au.x) {
     const x = au.x = new C(); au.out = x.createGain(); au.out.gain.value = au.on ? .8 : 0;
@@ -634,8 +634,8 @@ const wake = () => {
     au.rev = x.createConvolver(); au.rev.buffer = ir; const g = x.createGain(); g.gain.value = .34; au.rev.connect(g); g.connect(au.out);
     au.nz = x.createBuffer(1, x.sampleRate, x.sampleRate); const d = au.nz.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (au.x.state !== 'running') au.x.resume().catch(() => {});
 };
+const wake = () => { tuneUp(); if (au.x && au.x.state !== 'running') au.x.resume().catch(() => {}); }; // 手指碰过屏幕，浏览器才许出声
 const live = () => au.x && au.x.state === 'running' && au.on;
 const ding = (m, v = .3, at = 0, dur = 1.5) => {
   if (!live()) return;
@@ -1043,7 +1043,8 @@ canvas.addEventListener('webglcontextlost', e => { // 切到后台太久，画�
   if (again) document.body.classList.add('nogl'); else location.reload();
 });
 setTimeout(() => { try { sessionStorage.removeItem('lost'); } catch { /* 隐私模式 */ } }, 20000);
-document.addEventListener('visibilitychange', () => { if (au.x) document.hidden ? au.x.suspend() : au.x.resume(); });
+document.addEventListener('visibilitychange', () => { if (au.x) (document.hidden ? au.x.suspend() : au.x.resume()).catch(() => {}); });
+setTimeout(tuneUp, 600);
 requestAnimationFrame(frame);
 /* 自测用：停住时钟，一帧一帧推 */
 window.__x = { S, go, tick, draw, frame, setup, poke, get total() { return total; }, ball, run(sec) { for (let i = 0; i < sec * 60; i++) tick(1 / 60); draw(); }, release, pull, info: () => ({ cols, rows, total, sw, W, H, dpr, k: cam.k, slow }) };
