@@ -673,14 +673,15 @@ const SILENT = [67, 69, 67, 64, 67, 69, 67, 64, 74, 74, 71, 72, 72, 67, 69, 69, 
 const S = { phase: 'idle', t: 0, clock: 0, cut: 0, cut0: 0, beat: 0, ni: 0, pulls: 0, touched: 0, ball: 0, wind: 0, lit: 0, word: 0, tune: -1, inn: 1, rot: 0, rotV: 0, song: 0, flash: 0, pop: 0, shift: 0, shiftTo: 0 };
 const pokes = new Float32Array(24).fill(-99); let pk = 0;
 const poke = (x, y, s = 1) => { pokes.set([x, -y, S.clock, s], pk * 4); pk = (pk + 1) % 6; };
-const say = t => { if (sayEl.textContent === t) return; sayEl.textContent = t; tag.classList.remove('bump'); void tag.offsetWidth; tag.classList.add('bump'); };
+let half = 50; const fitTag = () => { half = tag.firstElementChild.offsetWidth / 2 + 6; };
+const say = t => { if (sayEl.textContent === t) return; sayEl.textContent = t; tag.classList.remove('bump'); void tag.offsetWidth; tag.classList.add('bump'); fitTag(); };
 const go = p => { S.phase = p; S.t = 0; };
 
 /* 线头：一串小珠子，会垂、会晃 */
 const CN = 30, X = new Float32Array(CN), Y = new Float32Array(CN), PX = new Float32Array(CN), PY = new Float32Array(CN);
 let len = 200, base = 200, drag = null, tagA = 0, tagX = 0, tagY = 0, tailT = 0;
 const hangInit = () => {
-  base = clamp(design.hang, 96, 340); len = base; const [ax, ay] = anchor(S.cut);
+  fitTag(); base = clamp(design.hang, 96, 340); len = base; const [ax, ay] = anchor(S.cut);
   for (let i = 0; i < CN; i++) { X[i] = PX[i] = ax + Math.sin(i / CN * 3) * 5; Y[i] = PY[i] = ay + len * i / (CN - 1); }
 };
 const chain = (dt, ax, ay, end, L) => {
@@ -691,7 +692,7 @@ const chain = (dt, ax, ay, end, L) => {
       X[i] += clamp(vx, -40, 40); Y[i] += clamp(vy, -40, 40) + 2100 * h * h * (i === CN - 1 ? 1.6 : 1);
     }
     for (let k = 0; k < 14; k++) {
-      X[0] = ax; Y[0] = ay; if (end) { X[CN - 1] = end[0]; Y[CN - 1] = end[1]; }
+      X[0] = ax; Y[0] = ay; if (end) { X[CN - 1] = end[0]; Y[CN - 1] = end[1]; } else X[CN - 1] += clamp(clamp(X[CN - 1], half, W - half) - X[CN - 1], -1.2, 1.2); // 吊牌不出屏幕
       for (let i = 0; i < CN - 1; i++) {
         const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i], d = Math.hypot(dx, dy) || 1e-4, e = (d - seg) / d;
         const wa = i === 0 ? 0 : .5, wb = i === CN - 2 ? (end ? 0 : .28) : .5, q = wa + wb || 1;
@@ -733,7 +734,7 @@ const tick = dt => {
       if (!S.touched && t > 5 && !calm) { S.t = 0; X[CN - 1] += 16; }
     }
     chain(dt, ax, ay, drag && [drag.x, drag.y], len);
-    if (S.cut > 2) say(S.cut < 15 ? '说了别拉' : S.cut < 34 ? '还拉？' : '我织了三个月！');
+    if (S.cut > 2) say(S.cut < 15 ? '说了别拉' : S.cut < 34 ? '还拉？' : '我织了\n三个月！');
     if ((S.cut > 54 && S.pulls > 1) || S.cut > 96) release();
   } else if (S.phase === 'auto') {
     const x0 = S.beat; S.beat = Math.min(32, S.beat + dt * lerp(2.5, 4.9, S.beat / 32));
@@ -778,11 +779,10 @@ const tick = dt => {
 };
 const placeBall = side => { const w = W / 2 / cam.k * .80; ball.x = side * Math.min(.72, w - ball.r * 1.1); ball.z = lerp(1.25, 1.5, side); ball.y = ball.r; };
 
-
 const tagRest = () => { const [x, y] = toPx(0, 0, 1.25); return [x, y + 30]; };
 const layTag = dt => {
   let x, y, a = 0, sx = 1;
-  if (S.phase === 'idle') { x = X[CN - 1]; y = Y[CN - 1]; a = clamp(Math.atan2(X[CN - 4] - x, y - Y[CN - 4]), -1.1, 1.1); }
+  if (S.phase === 'idle') { x = X[CN - 1]; y = Y[CN - 1]; const lean = drag ? 0 : Math.abs(clamp(X[0], half, W - half) - X[0]); a = clamp(Math.atan2(X[CN - 4] - x, y - Y[CN - 4]), -1.1, 1.1) * lerp(1, .2, clamp(lean / 24)); } // 靠边时线是斜的，吊牌还是竖着垂
   else if (S.phase === 'auto') { [x, y] = tagRest(); a = Math.sin(S.clock * 17) * .05; }
   else if (S.phase === 'gone') { [x, y] = tagRest(); a = -.05; }
   else { const [tx, ty] = cardAt(); x = tx; y = ty; }
@@ -927,16 +927,20 @@ const draw = () => {
 };
 
 /* ───────── 屏幕 ───────── */
+const fitCanvas = () => { // 尺寸没变就别碰：一设宽高，画面会先被清空
+  const w = Math.round(W * dpr), h = Math.round(H * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+};
 const setup = (keep, name = who.to) => {
   const oldCut = S.cut / total; W = innerWidth; H = innerHeight;
-  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas.style.height = H + 'px'; // 写死高度，键盘弹起来也不会压扁
+  fitCanvas(); canvas.style.height = H + 'px'; // 写死高度，键盘弹起来也不会压扁
   sw = Math.max(clamp(W / 36, 9.2, 15.5), Math.sqrt(W * H / (.79 * 6800)));
   const need = Math.max(0, ...nameLines(name, W / sw).map(cells)); if (W / sw < need) sw = Math.max(7.4, W / need);
   cols = Math.ceil(W / sw) + 1; if (cols % 2) cols++;
   sh = sw * .79; rows = Math.ceil(H / sh) + 2; orgX = (W - cols * sw) / 2;
   c0 = cols >> 1; total = c0 + 1 + (rows - 1) * cols;
   S.cut = keep ? (S.phase === 'idle' ? Math.min(S.cut, total) : oldCut * total) : 0;
-  design(name); shape(); compose(); hangInit(); tagX = X[CN - 1]; tagY = Y[CN - 1];
+  design(name); shape(); compose(); hangInit(); tagX = X[CN - 1]; tagY = Y[CN - 1]; draw();
 };
 const words = () => {
   $('#cTo').textContent = who.to ? who.to + '：' : ''; $('#cMsg').textContent = who.msg || '线的这头是你，\n那头是我。'; $('#cFrom').textContent = who.from;
@@ -1028,7 +1032,7 @@ let last = 0, slow = 0, seen = 0;
 const frame = ts => {
   if (!frame.hold) {
     const raw = (ts - last) / 1000; last = ts; const dt = clamp(raw, .001, .05);
-    if (raw < .12 && ++seen > 40) { slow = lerp(slow, raw, .03); if (slow > .026 && dpr > 1.05) { dpr = Math.max(1, dpr * .8); canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); slow = .016; seen = -20; } }
+    if (raw < .12 && ++seen > 40) { slow = lerp(slow, raw, .03); if (slow > .026 && dpr > 1.05) { dpr = Math.max(1, dpr * .8); fitCanvas(); slow = .016; seen = -20; } }
     tick(dt); draw();
   }
   requestAnimationFrame(frame);
